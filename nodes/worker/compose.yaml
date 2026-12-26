@@ -1,0 +1,22 @@
+services:
+  worker:
+    image: hpo-worker
+    pull_policy: never   # built by `dockyman build`, not in any registry
+    build:
+      context: .
+      args:
+        UV_VERSION: ${UV_VERSION:?}
+    command: [".venv/bin/python", "-u", "train.py"]
+    network_mode: host
+    ipc: host            # shared memory for PyTorch DataLoader workers
+    environment:
+      STUDY_NAME: ${STUDY_NAME:?}
+      N_TRIALS: ${N_TRIALS:?}
+      SEED: ${SEED:?}       # different for each worker, set in dockyman.yaml
+      STORAGE_URL: postgresql+psycopg2://optuna:${POSTGRES_PASSWORD:?}@${MANAGER_IP:?}:5432/optuna
+    volumes:
+      - data:/data
+    restart: on-failure:3
+
+volumes:
+  data:

@@ -1,0 +1,47 @@
+project:
+  name: hpo
+  dockyman_repo: https://github.com/s4hri/dockyman
+  dockyman_ref: v4.3.12
+
+  vars:
+    # ── EDIT HERE ───────────────────────────────────────────────────────────
+    # Run dockyman on the manager machine. manager_ip must be reachable from every
+    # worker (a LAN address, not 127.0.0.1, unless all workers are local).
+    manager_ip: 127.0.0.1
+
+    # Base random seed. Workers get seed, seed + 1000, seed + 2000, ... in list order.
+    seed: 42
+
+    # One entry per GPU: a machine with two GPUs gets two entries.
+    #   name - unique, lowercase letters, digits and dashes
+    #   host - ssh://user@ip, or unix:///var/run/docker.sock for this machine
+    #   gpu  - GPU index as shown by nvidia-smi; remove it to run on CPU
+    workers:
+      - {name: w1, host: "unix:///var/run/docker.sock", gpu: 0}
+      - {name: w2, host: "unix:///var/run/docker.sock", gpu: 0}
+      # - {name: w1, host: "ssh://user@192.168.1.10", gpu: 0}
+      # - {name: w2, host: "ssh://user@192.168.1.11", gpu: 0}
+    # ────────────────────────────────────────────────────────────────────────
+
+  container_log_dir: ./logs
+
+  nodes:
+    # Postgres (shared study storage) and optuna-dashboard
+    manager:
+      node_id: manager
+      docker_host: unix:///var/run/docker.sock
+      docker_context: ./nodes/manager
+      compose_files: [compose.yaml]
+      env_files: [../../.env]
+      common_shell_prefix: "COMPOSE_PROJECT_NAME=hpo-manager"
+      run_args: "--wait"   # workers start only once Postgres and Optuna's tables are ready
+
+{% for w in workers %}
+    {{ w.name }}:
+      node_id: {{ w.name }}
+      docker_host: "{{ w.host }}"
+      docker_context: ./nodes/worker
+      compose_files: [compose.yaml{% if w.gpu is defined %}, compose.gpu.yaml{% endif %}]
+      env_files: [../../.env]
+      common_shell_prefix: "COMPOSE_PROJECT_NAME=hpo-{{ w.name }} MANAGER_IP={{ manager_ip }} SEED={{ seed + 1000 * loop.index0 }}{% if w.gpu is defined %} GPU={{ w.gpu }}{% endif %}"
+{% endfor %}

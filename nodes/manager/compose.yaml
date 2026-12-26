@@ -1,0 +1,40 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: optuna
+      POSTGRES_DB: optuna
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # -h: ignore the temporary socket-only server used during first init
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "optuna"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+  dashboard:
+    image: hpo-dashboard
+    pull_policy: never   # built by `dockyman build`
+    build: .
+    environment:
+      STORAGE_URL: postgresql+psycopg2://optuna:${POSTGRES_PASSWORD:?}@postgres:5432/optuna
+    # `optuna studies` creates Optuna's tables if they are missing; the dashboard doesn't.
+    command: ["sh", "-c", "optuna studies --storage $$STORAGE_URL && exec optuna-dashboard --host 0.0.0.0 $$STORAGE_URL"]
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Workers wait for this, otherwise they race to create the tables and crash.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/dashboard/')"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  pgdata:

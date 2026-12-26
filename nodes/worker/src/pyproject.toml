@@ -1,0 +1,24 @@
+[project]
+name = "hpo-worker"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"   # the exact version is in .python-version
+dependencies = [
+    "numpy",
+    "optuna==5.1.0",      # keep in sync with nodes/manager/Dockerfile
+    "psycopg2-binary",
+    "torch==2.14.1",
+    "torchvision",
+]
+
+[tool.uv]
+package = false
+
+# CUDA 13.0 supports RTX 20 series and newer, and needs NVIDIA driver 580+
+[[tool.uv.index]]
+name = "pytorch"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch" }
+torchvision = { index = "pytorch" }
